@@ -1,0 +1,52 @@
+dataset:
+  budget: 30000
+  classifier_fitting_mode: finetuning
+  initial_points_per_class: 10
+  classifier_batch_size: 64
+  validation_split: 0.04
+  image_height: 32
+  image_width: 32
+
+classifier:
+  type: EfficientNet
+  encoder_checkpoint: "encoder_checkpoints/cifar100/efficientnet_lr_0.15/model_seed1.pth.tar"
+#  type: resnet18
+#  encoder_checkpoint: "encoder_checkpoints/cifar100/resnet18_20.03.25/model_seed1.pth.tar"
+
+optimizer:
+  # Resnet 18
+#  type: NAdam
+#  lr: 0.001
+#  weight_decay: 0.0
+  # EfficientNet V2
+  type: SGD
+  lr: 0.005
+  momentum: 0.5
+  weight_decay: 0.00005
+
+ssl:
+  clr_temperature: 0.1
+  feature_dim: 128
+
+# Pretext Task (SimCLR)
+pretext_encoder:
+  type: EfficientNet
+#  type: Resnet
+  feature_dim: 128
+
+pretext_optimizer:
+  type: SGD
+#  lr: 0.4 # Resnet
+  lr: 0.15 # EfficientNet
+  nesterov: False
+  weight_decay: 0.0001
+  momentum: 0.9
+  lr_scheduler: cosine
+  lr_scheduler_decay: 0.1
+
+pretext_clr_loss:
+  temperature: 0.1
+
+pretext_training:
+  batch_size: 32
+  epochs: 100

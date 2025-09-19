@@ -1,0 +1,38 @@
+.idea
+*/__pycache__
+__pycache__
+venv*
+
+encoder_checkpoints/imagenet
+raytune_output
+
+# Cluster run files
+*.sh
+*.err
+*.log
+
+# LSUN Cache files
+_cache_*
+
+# Latex files
+paper/*.aux
+paper/*.log
+paper/*.bbl
+paper/*.blg
+paper/*.out
+paper/*.synctex.gz
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.pdf
+paper/*/*.aux
+paper/*/*.log
+paper/*/*.bbl
+paper/*/*.blg
+paper/*/*.out
+paper/*/*.synctex.gz
+paper/*/*.bcf
+paper/*/*.nav
+paper/*/*.run.xml
+paper/*/*.snm
+paper/*/*.toc
+paper/*/*.vrb

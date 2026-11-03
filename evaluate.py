@@ -21,16 +21,17 @@ parser.add_argument("--agent_seed", type=int, default=1)
 parser.add_argument("--pool_seed", type=int, default=1)
 parser.add_argument("--model_seed", type=int, default=1)
 parser.add_argument("--agent", type=str, default="badge")
-parser.add_argument("--dataset", type=str, default="cifar100")
+parser.add_argument("--dataset", type=str, default="cifar10")
 parser.add_argument("--query_size", type=int, default=500)
 parser.add_argument("--encoded", type=int, default=0)
 parser.add_argument("--restarts", type=int, default=50)
 parser.add_argument("--augment", type=str, default="mixup")  # none, mixup, autoaugment
-parser.add_argument("--pretraining", type=str, default="imagenet")  # none, imagenet, simclr
+parser.add_argument("--pretraining", type=str, default="none")  # none, imagenet, simclr
+parser.add_argument("--joint", type=bool, default=True)  # Ablation Study
 parser.add_argument("--pseudolabeling", type=float, default=0.0)
 parser.add_argument("--ssl", type=str, default="")
 ##########################################################
-parser.add_argument("--experiment_postfix", type=str, default=None)
+parser.add_argument("--experiment_postfix", type=str, default="1.0")
 args = parser.parse_args()
 args.encoded = bool(args.encoded)
 args.ssl = bool(args.ssl)
@@ -80,6 +81,8 @@ while run_id < max_run_id:
         base_path += f"_{args.pretraining}"
     if args.pseudolabeling > 0.0:
         base_path += "_pseudo%1.1f"%(args.pseudolabeling)
+    if args.joint:
+        base_path += "_joint"
     log_path = os.path.join(base_path, f"run_{run_id}")
 
     clean_up_board_files(log_path)
@@ -114,7 +117,8 @@ while run_id < max_run_id:
                       pretraining=args.pretraining,
                       pseudo_label_perc=args.pseudolabeling,
                       debug_logger=debug_logger,
-                      device=util.device)
+                      device=util.device,
+                      train_jointly=args.joint)
 
     print(f"Starting run {run_id}")
     time.sleep(0.1) # prevents printing uglyness with tqdm

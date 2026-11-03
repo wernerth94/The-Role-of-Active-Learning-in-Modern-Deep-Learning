@@ -41,7 +41,7 @@ class Cifar10(IndexedBaseDataset):
         return (Subset(train, train_ids), Subset(train, val_ids))
 
 
-    def get_pretext_transforms(self, config:dict)->tuple[transforms.Compose, transforms.Compose]:
+    def get_pretext_transforms(self, config:dict, img_to_tensor=True)->tuple[transforms.Compose, transforms.Compose]:
         x_trans = transforms.Compose([
                 transforms.RandomResizedCrop(size=32),
                 transforms.RandomHorizontalFlip(),
@@ -49,7 +49,11 @@ class Cifar10(IndexedBaseDataset):
                     transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4,
                                            hue=0.1)
                 ], p=0.8),
-                transforms.RandomGrayscale(p=0.2),
+                transforms.RandomGrayscale(p=0.2)
+            ])
+        if img_to_tensor:
+            x_trans = transforms.Compose([
+                x_trans,
                 transforms.ToTensor(),
                 ChannelFirst(),
                 transforms.Normalize(mean=[0.4914, 0.4822, 0.4465], std=[0.2023, 0.1994, 0.2010])

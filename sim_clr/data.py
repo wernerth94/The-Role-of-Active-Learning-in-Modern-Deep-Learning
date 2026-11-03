@@ -65,7 +65,6 @@ class AugmentedDataset(Dataset):
         if isinstance(transform, dict):
             self.image_transform = transform['standard']
             self.augmentation_transform = transform['augment']
-
         else:
             self.image_transform = transform
             self.augmentation_transform = transform

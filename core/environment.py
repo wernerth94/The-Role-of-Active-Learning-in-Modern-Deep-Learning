@@ -1,15 +1,16 @@
+import math
+
 import numpy as np
-import torch
 import torch.nn as nn
-from numpy.ma.core import indices
 from torch.utils.data import DataLoader, Subset, ConcatDataset
 import torch.nn.functional as F
 import gym
 from torch.utils.tensorboard import SummaryWriter
 from core.data import IndexedBaseDataset, PseudoLabelDataset
 from core.helper_functions import EarlyStopping, get_dataset_instance_from_subset
-from core.data_augmentation import NoAugmentation
 from core.semi_supervised_learning import SSLMethod
+from core.model_training import *
+from sim_clr.data import AugmentedDataset, collate_custom
 
 
 class ALGame(gym.Env):
@@ -23,6 +24,7 @@ class ALGame(gym.Env):
                  semi_supervised:SSLMethod = None,
                  pretraining:str = "",
                  pseudo_label_perc:float = 0.0,
+                 train_jointly = False,
                  debug_logger:SummaryWriter = None,
                  device = None):
         if device is None:
@@ -38,10 +40,11 @@ class ALGame(gym.Env):
         self.data_loader_rng.manual_seed(self.data_loader_seed)
         self.da_methods = da_methods
         self.da_prob = da_prob
-        self.no_augment = NoAugmentation(dataset.config)
+        self.no_augment = NoAugmentation()
         self.semi_supervised = semi_supervised
         self.pretraining = pretraining
         self.pseudo_label_perc = pseudo_label_perc
+        self.joint_training = train_jointly
         if self.semi_supervised is not None:
             self.ssl_dataloader = DataLoader(dataset.train_data,
                                             batch_size=dataset.classifier_batch_size,
@@ -78,13 +81,17 @@ class ALGame(gym.Env):
             elif self.pretraining != "none":
                 raise ValueError(f"Pretraining method not recognized: {self.pretraining}")
             self.classifier = self.classifier.to(self.device)
-            # self.classifier.device = self.device
             self.initial_weights = self.classifier.state_dict()
             self.optimizer = self.dataset.get_optimizer(self.classifier)
             if self.semi_supervised is not None:
                 self.ssl_model = self.semi_supervised.get_ssl_model(self.classifier.backbone)
                 self.ssl_optimizer = self.semi_supervised.get_optimizer(self.ssl_model)
                 self.initial_ssl_weights = self.classifier.state_dict()
+            if self.joint_training:
+                self.contrastive_model = self.dataset.get_pretext_encoder(seed=self.model_rng.initial_seed(),
+                                                                          backbone=self.classifier.backbone,
+                                                                          out_dim=512)
+                self.contrastive_model = self.contrastive_model.to(self.device)
             self.reset_al_pool()
         # first training of the model should be done from scratch
         self._fit_classifier(from_scratch=True)
@@ -129,7 +136,7 @@ class ALGame(gym.Env):
         return next_state, reward, done, truncated, {}
 
 
-    def _fit_classifier(self, epochs=100, from_scratch=False, validation_interval=1):
+    def _fit_classifier(self, epochs=100, from_scratch=False):
         # self.current_test_loss = 0
         # self.current_test_accuracy = 0
         # return 0.0
@@ -140,14 +147,14 @@ class ALGame(gym.Env):
             # early_stop = EarlyStopping(patience=0)
             early_stop = EarlyStopping(patience=5)
 
-        train_data = Subset(self.dataset.train_data, self.labeled_data)
+        train_data = Subset(self.dataset.train_data, indices=self.labeled_data)
         if self.pseudo_label_perc > 0.0:
             train_data = ConcatDataset([train_data,
                                         self._generate_pseudo_labels_random(Subset(self.dataset.train_data, self.unlabeled_data),
                                                                          self.classifier,
                                                                          int(self.pseudo_label_perc * len(train_data)))])
 
-        # If drop_last is True, the first iterations i < batch_size have no training data
+        # If drop_last is always True, the first iterations might have no training data
         drop_last = self.dataset.classifier_batch_size < len(self.labeled_data)
         train_dataloader = DataLoader(train_data,
                                       batch_size=self.dataset.classifier_batch_size,
@@ -157,45 +164,28 @@ class ALGame(gym.Env):
                                       pin_memory=True)
         val_dataloader = DataLoader(self.dataset.val_data, batch_size=2*self.dataset.classifier_batch_size, pin_memory=True)
         test_dataloader = DataLoader(self.dataset.test_data, batch_size=2*self.dataset.classifier_batch_size, pin_memory=True)
-        for e in range(epochs):
-            self.classifier.train()
-            training_loss = 0.0
-            ssl_loss = 0.0
-            for i, (batch_x, batch_y) in enumerate(train_dataloader):
-                batch_x = batch_x.to(self.device)
-                batch_y = batch_y.to(self.device)
-                self.optimizer.zero_grad()
-                coin = torch.rand(1).item()
-                if len(self.da_methods) > 0 and coin < self.da_prob:
-                    augment_id = torch.randint(0, len(self.da_methods), (1,)).item()
-                    loss_value = self.da_methods[augment_id].train_batch(batch_x, batch_y, self.classifier, self.loss)
-                else:
-                    loss_value = self.no_augment.train_batch(batch_x, batch_y, self.classifier, self.loss)
-                loss_value.backward()
-                self.optimizer.step()
-                training_loss += loss_value.detach().cpu().sum().item()
-                if self.semi_supervised is not None:
-                    ssl_loss += self.semi_supervised.train_batch(self.ssl_dataloader, self.ssl_model, self.ssl_optimizer, 3)
-            if self.debug_logger is not None:
-                self.debug_logger.add_scalar(f"training_loss/round_{self.n_interactions}", training_loss, e)
 
-            # early stopping on validation
-            if epochs % validation_interval == 0:
-                with torch.no_grad():
-                    self.classifier.eval()
-                    loss_sum = 0.0
-                    for batch_x, batch_y in val_dataloader:
-                        batch_x = batch_x.to(self.device)
-                        batch_y = batch_y.to(self.device)
-                        yHat = self.classifier(batch_x)
-                        class_loss = self.loss(yHat, torch.argmax(batch_y.long(), dim=1))
-                        loss_sum += class_loss.detach().cpu().item()
-
-                    if self.debug_logger is not None:
-                        self.debug_logger.add_scalar(f"validation_loss/round_{self.n_interactions}", loss_sum, e)
-                    if early_stop.check_stop(loss_sum):
-                        break
-        self.current_test_loss = loss_sum
+        if self.joint_training:
+            # Ablation Study
+            max_interactions = math.ceil(self.budget / 500.0)
+            unlabeled_data = Subset(self.dataset.train_data, indices=self.unlabeled_data)
+            unlabeled_data = AugmentedDataset(unlabeled_data,
+                                              *self.dataset.get_pretext_transforms(self.dataset.config, img_to_tensor=False))
+            sim_clr_loader = torch.utils.data.DataLoader(unlabeled_data, #num_workers=8,
+                                        batch_size=self.dataset.config['pretext_training']['batch_size'], pin_memory=True,
+                                        collate_fn=collate_custom,
+                                        drop_last=True, shuffle=True)
+            self.current_test_loss = train_jointly(self.classifier, self.optimizer, self.loss,
+                                                   train_dataloader, val_dataloader,
+                                                   sim_clr_loader, self.contrastive_model, self.dataset.config["pretext_clr_loss"]["temperature"],
+                                                   epochs, self.device, max_interactions,
+                                                   self.debug_logger, self.n_interactions, early_stop,
+                                                   da_prob=self.da_prob, da_methods=self.da_methods)
+        else:
+            self.current_test_loss = train_supervised(self.classifier, self.optimizer, self.loss,
+                                                      train_dataloader, val_dataloader, epochs, self.device,
+                                                      self.debug_logger, self.n_interactions, early_stop,
+                                                      da_prob=self.da_prob, da_methods=self.da_methods)
 
         # create reward on the testing set
         with torch.no_grad():

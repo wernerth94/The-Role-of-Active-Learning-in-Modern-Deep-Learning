@@ -13,17 +13,17 @@ from torch.utils.data import Dataset, TensorDataset, DataLoader, Subset
 import torchvision.transforms as transforms
 from sklearn.preprocessing import MinMaxScaler
 
-class AugmentedDataset(TensorDataset):
-    def __init__(self, *tensors, transform=None):
-        assert len(tensors) == 2
-        super().__init__(*tensors)
-        self.transform = transform
-
-    def __getitem__(self, index):
-        x, y = super().__getitem__(index)
-        if self.transform is not None:
-            x = self.transform(x)
-        return (x, y)
+# class AugmentedDataset(TensorDataset):
+#     def __init__(self, *tensors, transform=None):
+#         assert len(tensors) == 2
+#         super().__init__(*tensors)
+#         self.transform = transform
+#
+#     def __getitem__(self, index):
+#         x, y = super().__getitem__(index)
+#         if self.transform is not None:
+#             x = self.transform(x)
+#         return (x, y)
 
 
 class BaseDataset(ABC):
@@ -204,19 +204,20 @@ class BaseDataset(ABC):
         self.config["ssl"]["enc_dim"] = enc_dim
         return model
 
-    def get_pretext_encoder(self, config: dict, seed=1) -> nn.Module:
+    def get_pretext_encoder(self, seed=1, backbone=None, out_dim=None) -> nn.Module:
         """
         Constructs the encoding model for this dataset according to the config
         :return: PyTorch Model
         """
         from sim_clr.encoder import ContrastiveModel
         from classifiers.classifier import construct_model
-        model_rng = torch.Generator()
-        model_rng.manual_seed(seed)
-        backbone, out_dim = construct_model(model_rng, self, config["pretext_encoder"], add_head=False)
-        config["pretext_encoder"]["encoder_dim"] = out_dim
-        model = ContrastiveModel({'backbone': backbone, 'dim': config["pretext_encoder"]["encoder_dim"]},
-                                 head="mlp", features_dim=config["pretext_encoder"]["feature_dim"])
+        if backbone is None or out_dim is None:
+            model_rng = torch.Generator()
+            model_rng.manual_seed(seed)
+            backbone, out_dim = construct_model(model_rng, self, self.config["pretext_encoder"], add_head=False)
+        self.config["pretext_encoder"]["encoder_dim"] = out_dim
+        model = ContrastiveModel({'backbone': backbone, 'dim': out_dim},
+                                 head="mlp", features_dim=self.config["pretext_encoder"]["feature_dim"])
         return model
 
     def _construct_optimizer(self, model: Module, opt_config) -> Optimizer:

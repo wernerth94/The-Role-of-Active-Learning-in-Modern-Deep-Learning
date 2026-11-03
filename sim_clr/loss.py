@@ -17,7 +17,6 @@ class SimCLRLoss(nn.Module):
         """
 
         b, n, dim = features.size()
-        assert(n == 2)
         mask = torch.eye(b, dtype=torch.float32).to(features.device)
 
         contrast_features = torch.cat(torch.unbind(features, dim=1), dim=0)

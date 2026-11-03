@@ -14,6 +14,8 @@ print(F"The virtualenv is: {sys.prefix}\n")
 import os
 os.environ["HDF5_USE_FILE_LOCKING"]="FALSE"
 
+# CUDA debugging
+os.environ["CUDA_LAUNCH_BLOCKING"]="1"
 
 import torch
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')

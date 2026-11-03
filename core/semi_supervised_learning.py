@@ -57,7 +57,7 @@ class SSLSimCLR(SSLMethod):
 
 
     def train_batch(self, dataloader, model, optimizer, num_batches):
-        assert num_batches <= len(dataloader)
+        # assert num_batches <= len(dataloader)
         loss_sum = 0.0
         iterator = iter(dataloader)
         for _ in range(num_batches):

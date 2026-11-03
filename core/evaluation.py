@@ -351,15 +351,82 @@ def get_rank_std_for_dataset(dataset_name:str):
     df_raw = compute_ranks_over_trials(df_raw)
 
 
+def correct_name(name):
+    if name in name_corrections:
+        return name_corrections[name]
+    return name
+
+def phd_auc_table(sorted_agents:list, opt_setup:dict, file_name:str):
+    out_string = ""
+    for agent_name in sorted_agents:
+        out_string += f"{correct_name(agent_name)} & "
+        for model_arch, dataset_dict in opt_setup.items():
+            for dataset, setup in dataset_dict.items():
+                if setup == "":
+                    path = f"{model_arch}/{dataset}/500/{agent_name}/accuracies.csv"
+                else:
+                    path = f"{model_arch}/{dataset}/500/{agent_name}_{setup}/accuracies.csv"
+                assert exists(path), f"{path} does not exist"
+                acc = pd.read_csv(path, header=0, index_col=0)
+                acc = acc.dropna().values
+                auc = acc.mean()
+                auc_per_run = acc.mean(axis=1)
+                std = auc_per_run.std()
+                out_string += "%1.3f$\\pm$%1.2f & "%(auc, std)
+        out_string = out_string[:-2] # remove training "&" sign
+        out_string += "\\\\ \n"
+
+    with open(f"paper/img/{file_name}", "w") as f:
+        f.write(out_string)
+
+
+
 if __name__ == '__main__':
 
-    sorted_agents = ["Oracle", "Margin", "Galaxy", "Badge", "LeastConfident", "DSA", "BALD", "CoreGCN", "Entropy", "LSA",
-                     "Random", "Coreset", "TypiClust"]
+    sorted_agents = [
+        "Badge",
+        "LeastConfident",
+        "ShannonEntropy",
+        "Galaxy",
+        "MarginScore",
+        "CoreGCN",
+        "Coreset_Greedy",
+        "RandomAgent",
+    ]
+
+    optimal_setups = {
+        "runs_resnet": {
+            "Cifar10": "mixup_simclr",
+            "Cifar100": "mixup_simclr",
+            "SmallLSUN": "mixup_imagenet"
+        },
+        "runs": {
+            "Cifar10": "mixup_simclr",
+            "Cifar100": "mixup_imagenet",
+            "SmallLSUN": "mixup_imagenet"
+        },
+    }
+
+    no_da_ssl = {
+        "runs_resnet": {
+            "Cifar10": "",
+            "Cifar100": "",
+            "SmallLSUN": ""
+        },
+        "runs": {
+            "Cifar10": "",
+            "Cifar100": "",
+            "SmallLSUN": ""
+        },
+    }
+
+    phd_auc_table(sorted_agents, no_da_ssl, "phd_auc_table_no_da_ssl.txt")
+    # phd_auc_table(sorted_agents, optimal_setups, "phd_auc_table.txt")
 
     # generate_rank_leaderboard(add_std=True)
     # generate_rank_leaderboard(add_std=False, subsample_runs=5)
 
-    generate_auc_leaderboard(sorted_agents)
+    # generate_auc_leaderboard(sorted_agents)
 
     # _find_missing_runs()
 

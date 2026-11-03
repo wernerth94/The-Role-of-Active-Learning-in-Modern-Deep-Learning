@@ -8,21 +8,21 @@ dataset:
   image_width: 32
 
 classifier:
-  type: EfficientNet
-  encoder_checkpoint: "encoder_checkpoints/cifar100/efficientnet_lr_0.15/model_seed1.pth.tar"
-#  type: resnet18
-#  encoder_checkpoint: "encoder_checkpoints/cifar100/resnet18_20.03.25/model_seed1.pth.tar"
+#  type: EfficientNet
+#  encoder_checkpoint: "encoder_checkpoints/cifar100/efficientnet_lr_0.15/model_seed1.pth.tar"
+  type: resnet18
+  encoder_checkpoint: "encoder_checkpoints/cifar100/resnet18_20.03.25/model_seed1.pth.tar"
 
 optimizer:
   # Resnet 18
-#  type: NAdam
-#  lr: 0.001
-#  weight_decay: 0.0
+  type: NAdam
+  lr: 0.001
+  weight_decay: 0.0
   # EfficientNet V2
-  type: SGD
-  lr: 0.005
-  momentum: 0.5
-  weight_decay: 0.00005
+#  type: SGD
+#  lr: 0.005
+#  momentum: 0.5
+#  weight_decay: 0.00005
 
 ssl:
   clr_temperature: 0.1
@@ -30,14 +30,14 @@ ssl:
 
 # Pretext Task (SimCLR)
 pretext_encoder:
-  type: EfficientNet
-#  type: Resnet
+#  type: EfficientNet
+  type: Resnet
   feature_dim: 128
 
 pretext_optimizer:
   type: SGD
-#  lr: 0.4 # Resnet
-  lr: 0.15 # EfficientNet
+  lr: 0.4 # Resnet
+#  lr: 0.15 # EfficientNet
   nesterov: False
   weight_decay: 0.0001
   momentum: 0.9

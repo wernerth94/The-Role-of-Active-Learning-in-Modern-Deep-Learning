@@ -18,6 +18,9 @@ class DataAugmentation:
         # ])
         self.normalize = Identity()
 
+    @abstractmethod
+    def apply(self, x:Tensor, y:Tensor):
+        raise NotImplementedError
 
     @abstractmethod
     def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
@@ -26,8 +29,11 @@ class DataAugmentation:
 
 class SimpleDataAugmentation(DataAugmentation):
 
+    def apply(self, x:Tensor, y:Tensor):
+        return self.normalize(self.transform(x)), y
+
     def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
-        x = self.transform(x)
+        x, _ = self.apply(x, None)
         x = self.normalize(x)
         y_hat = model(x)
         loss_value = criterion(y_hat, y)
@@ -42,7 +48,7 @@ class DAMixup(DataAugmentation):
         self.beta = Beta(alpha, alpha)
 
 
-    def mixup_batch(self, x:Tensor, y:Tensor):
+    def apply(self, x:Tensor, y:Tensor):
         lambda_ = self.beta.sample((len(x), 1, 1, 1)).to(x.device)
         index = torch.randperm(x.size(0))
         mixed_x = lambda_ * x + (1 - lambda_) * x[index, :]
@@ -52,7 +58,7 @@ class DAMixup(DataAugmentation):
 
 
     def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
-        mixed_x, mixed_y, lambda_ = self.mixup_batch(x, y)
+        mixed_x, mixed_y, lambda_ = self.apply(x, y)
         mixed_x = self.normalize(mixed_x)
         y_hat = model(mixed_x)
         lambda_ = lambda_.squeeze()
@@ -86,11 +92,15 @@ class DAAutoAugment(DataAugmentation):
         self.post_transform = transforms.Compose([ self.ToFloat() ])
 
 
-    def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
+    def apply(self, x:Tensor, y:Tensor):
         x = self.pre_transform(x)
         x = self.transform(x)
         x = self.post_transform(x)
-        x = self.normalize(x)
+        return self.normalize(x)
+
+
+    def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
+        x = self.apply(x, y)
         y_hat = model(x)
         loss_value = criterion(y_hat, y)
         return loss_value
@@ -111,8 +121,13 @@ class DACrop(SimpleDataAugmentation):
 
 
 class NoAugmentation(DataAugmentation):
+    def __init__(self):
+        pass
+
+    def apply(self, x:Tensor, y:Tensor):
+        return x, y
+
     def train_batch(self, x:Tensor, y:Tensor, model:Module, criterion):
-        x = self.normalize(x)
         y_hat = model(x)
         loss_value = criterion(y_hat, y)
         return loss_value
